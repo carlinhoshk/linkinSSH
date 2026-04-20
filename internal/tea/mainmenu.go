@@ -122,6 +122,8 @@ func (m *MainMenuModel) Update(msg bubbletea.Msg) (bubbletea.Model, bubbletea.Cm
 			m.messages = session.GetManager().GetChatHistory()
 			return m, nil
 		}
+	case NewChatMessageMsg:
+		m.messages = session.GetManager().GetChatHistory()
 	}
 	return m, nil
 }
