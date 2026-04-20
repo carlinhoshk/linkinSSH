@@ -91,7 +91,7 @@ func (m *MainMenuModel) Init() bubbletea.Cmd {
 }
 
 func (m *MainMenuModel) startChatTimer() bubbletea.Cmd {
-	return bubbletea.Every(3*time.Second, func(time.Time) bubbletea.Msg {
+	return bubbletea.Tick(3*time.Second, func(time.Time) bubbletea.Msg {
 		return ChatTickMsg{}
 	})
 }
@@ -186,6 +186,8 @@ func (m *MainMenuModel) handleChat(msg bubbletea.KeyMsg) (bubbletea.Model, bubbl
 	switch msg.String() {
 	case "ctrl+c", "q", "esc":
 		m.current = "menu"
+	case "r":
+		m.messages = session.GetManager().GetChatHistory()
 	case "enter":
 		if m.chatInput.Value() != "" {
 			chatMsg := fmt.Sprintf("[%s] %s", m.username, m.chatInput.Value())
@@ -354,7 +356,7 @@ func (m *MainMenuModel) viewChat() bubbletea.View {
 		BorderForeground(lipgloss.Color("230")).
 		Padding(1, 2)
 
-	statusMsg := "Atualizando a cada 3s..."
+	statusMsg := "Pressione R para atualizar"
 	helpText := statusMsg + " | ENTER para enviar | ESC para voltar | Ctrl+C para sair"
 	content := chatBoxStyle.Width(60).Render(messagesView) + "\n\n" +
 		m.chatInput.View() + "\n\n" +
