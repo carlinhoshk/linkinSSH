@@ -4,6 +4,8 @@ import (
 	"linkinSSH/internal/session"
 	"linkinSSH/internal/game"
 	"fmt"
+	"time"
+
 	"charm.land/lipgloss/v2"
 	"charm.land/bubbles/v2/textinput"
 	bubbletea "charm.land/bubbletea/v2"
@@ -82,8 +84,23 @@ func NewMainMenuModelWithAuth(username string) *MainMenuModel {
 }
 
 func (m *MainMenuModel) Init() bubbletea.Cmd {
-	return nil
+	if m.isAuth {
+		return nil
+	}
+	return m.startChatTimer()
 }
+
+func (m *MainMenuModel) startChatTimer() bubbletea.Cmd {
+	return bubbletea.Every(3*time.Second, func(time.Time) bubbletea.Msg {
+		return ChatTickMsg{}
+	})
+}
+
+type ChatTickMsg struct{}
+
+var chatTickStyle = lipgloss.NewStyle().
+	Foreground(lipgloss.Color("241")).
+	Italic(true)
 
 func (m *MainMenuModel) Update(msg bubbletea.Msg) (bubbletea.Model, bubbletea.Cmd) {
 	switch msg := msg.(type) {
@@ -99,6 +116,11 @@ func (m *MainMenuModel) Update(msg bubbletea.Msg) (bubbletea.Model, bubbletea.Cm
 			return m.handleChat(msg)
 		case "tictactoe":
 			return m.handleTicTacToe(msg)
+		}
+	case ChatTickMsg:
+		if m.current == "chat" {
+			m.messages = session.GetManager().GetChatHistory()
+			return m, nil
 		}
 	}
 	return m, nil
@@ -323,12 +345,17 @@ func (m *MainMenuModel) viewChat() bubbletea.View {
 		messagesView += msgStyle.Render(msg) + "\n"
 	}
 
+	if len(messagesView) == 0 {
+		messagesView = chatTickStyle.Render("(Aguarde... mensagens vao aparecer)")
+	}
+
 	var chatBoxStyle = lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(lipgloss.Color("230")).
 		Padding(1, 2)
 
-	helpText := "ENTER para enviar | ESC para voltar ao menu | Ctrl+C para sair"
+	statusMsg := "Atualizando a cada 3s..."
+	helpText := statusMsg + " | ENTER para enviar | ESC para voltar | Ctrl+C para sair"
 	content := chatBoxStyle.Width(60).Render(messagesView) + "\n\n" +
 		m.chatInput.View() + "\n\n" +
 		helpStyle.Render(helpText)
