@@ -1,5 +1,9 @@
 # Binarios
 /linkinSSH
+
+# Cache
+.aider*
+*.cache
 *.exe
 
 # Chaves SSH (geradas automaticamente)
