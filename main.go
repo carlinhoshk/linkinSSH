@@ -16,6 +16,7 @@ import (
 	"charm.land/wish/v2/activeterm"
 	"charm.land/wish/v2/logging"
 	bubbleteav2 "charm.land/bubbletea/v2"
+	"linkinSSH/internal/program"
 	"linkinSSH/internal/tea"
 
 	"github.com/charmbracelet/ssh"
@@ -35,7 +36,7 @@ func main() {
 		wish.WithAddress(addr),
 		wish.WithHostKeyPath("keys/ssh_ed25519"),
 		wish.WithMiddleware(
-			bubbletea.Middleware(teaHandler),
+			bubbletea.MiddlewareWithProgramHandler(teaHandler),
 			activeterm.Middleware(),
 			logging.Middleware(),
 		),
@@ -92,10 +93,15 @@ func generateSSHKeys() error {
 	return nil
 }
 
-func teaHandler(s ssh.Session) (bubbleteav2.Model, []bubbleteav2.ProgramOption) {
+func teaHandler(s ssh.Session) *bubbleteav2.Program {
 	username := getUsername(s)
 	m := tea.NewMainMenuModelWithAuth(username)
-	return m, bubbletea.MakeOptions(s)
+	prog := bubbleteav2.NewProgram(m, bubbletea.MakeOptions(s)...)
+
+	sessionID := s.RemoteAddr().String()
+	program.GetManager().Register(sessionID, prog)
+
+	return prog
 }
 
 func getUsername(s ssh.Session) string {

@@ -1,7 +1,7 @@
 package program
 
 import (
-	"charm.land/bubbletea/v2"
+	bubbletea "charm.land/bubbletea/v2"
 	"sync"
 )
 

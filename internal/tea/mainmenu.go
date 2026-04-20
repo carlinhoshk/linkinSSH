@@ -3,6 +3,7 @@ package tea
 import (
 	"linkinSSH/internal/session"
 	"linkinSSH/internal/game"
+	"linkinSSH/internal/program"
 	"fmt"
 	"time"
 
@@ -196,8 +197,7 @@ func (m *MainMenuModel) handleChat(msg bubbletea.KeyMsg) (bubbletea.Model, bubbl
 			session.GetManager().AddChatMessage(chatMsg)
 			m.messages = session.GetManager().GetChatHistory()
 
-			broadcastMsg := []byte(chatMsg + "\n")
-			session.GetManager().Broadcast(m.username, broadcastMsg)
+			program.GetManager().BroadcastExcept(m.username, NewChatMessage(chatMsg))
 
 			m.chatInput.SetValue("")
 		}
