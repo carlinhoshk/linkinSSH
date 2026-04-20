@@ -2,8 +2,10 @@ package tea
 
 import (
 	"linkinSSH/internal/session"
+	"linkinSSH/internal/game"
 	"fmt"
 	"charm.land/lipgloss/v2"
+	"charm.land/bubbles/v2/textinput"
 	bubbletea "charm.land/bubbletea/v2"
 )
 
@@ -37,22 +39,40 @@ type MainMenuModel struct {
 	username  string
 	authInput string
 	isAuth    bool
+
+	// Navegação
+	current string
 	selected int
-	options  []string
-	err      string
+	options []string
+
+	// Estado do chat
+	messages []string
+	chatInput textinput.Model
+
+	// Estado do jogo da velha
+	tttGame       *game.Game
+	tttSelected   int
+	tttModeSelect bool
+	tttMode       string
 }
 
 func NewMainMenuModelWithAuth(username string) *MainMenuModel {
 	m := &MainMenuModel{
 		username: username,
 		isAuth:   username == "" || username == "convidado",
+		current:  "menu",
 		selected: 0,
 		options: []string{
 			"[1] Chatpublico",
 			"[2] Jogo da velha",
 			"[3] Sair",
 		},
+		chatInput: textinput.New(),
 	}
+	m.chatInput.Placeholder = "Digite uma mensagem..."
+	m.chatInput.Focus()
+	m.chatInput.Prompt = "> "
+
 	if !m.isAuth {
 		session.GetManager().RegisterSession(username, func(data []byte) int {
 			return 0
@@ -71,7 +91,15 @@ func (m *MainMenuModel) Update(msg bubbletea.Msg) (bubbletea.Model, bubbletea.Cm
 		if m.isAuth {
 			return m.handleAuth(msg)
 		}
-		return m.handleMenu(msg)
+
+		switch m.current {
+		case "menu":
+			return m.handleMenu(msg)
+		case "chat":
+			return m.handleChat(msg)
+		case "tictactoe":
+			return m.handleTicTacToe(msg)
+		}
 	}
 	return m, nil
 }
@@ -82,7 +110,6 @@ func (m *MainMenuModel) handleAuth(msg bubbletea.KeyMsg) (bubbletea.Model, bubbl
 		return m, bubbletea.Quit
 	case "enter":
 		if m.authInput == "" {
-			m.err = "Digite um nome de usuario"
 			return m, nil
 		}
 		m.username = m.authInput
@@ -94,11 +121,9 @@ func (m *MainMenuModel) handleAuth(msg bubbletea.KeyMsg) (bubbletea.Model, bubbl
 	case "backspace":
 		if len(m.authInput) > 0 {
 			m.authInput = m.authInput[:len(m.authInput)-1]
-			m.err = ""
 		}
 	default:
 		m.authInput += msg.String()
-		m.err = ""
 	}
 	return m, nil
 }
@@ -114,8 +139,20 @@ func (m *MainMenuModel) handleMenu(msg bubbletea.KeyMsg) (bubbletea.Model, bubbl
 			m.selected++
 		}
 	case "enter":
-		_, cmd := m.handleSelect()
-		return m, cmd
+		switch m.selected {
+		case 0:
+			m.current = "chat"
+			m.messages = []string{}
+			m.chatInput.SetValue("")
+		case 1:
+			m.current = "tictactoe"
+			m.tttModeSelect = true
+			m.tttSelected = 0
+			m.tttGame = game.NewGame("")
+		case 2:
+			session.GetManager().UnregisterSession(m.username)
+			return m, bubbletea.Quit
+		}
 	case "ctrl+c", "q":
 		session.GetManager().UnregisterSession(m.username)
 		return m, bubbletea.Quit
@@ -123,19 +160,98 @@ func (m *MainMenuModel) handleMenu(msg bubbletea.KeyMsg) (bubbletea.Model, bubbl
 	return m, nil
 }
 
-func (m *MainMenuModel) handleSelect() (bubbletea.Model, bubbletea.Cmd) {
-	switch m.selected {
-	case 0:
-		return m, func() bubbletea.Msg {
-			return ChangeScreenMsg{Screen: "chat", Username: m.username}
+func (m *MainMenuModel) handleChat(msg bubbletea.KeyMsg) (bubbletea.Model, bubbletea.Cmd) {
+	switch msg.String() {
+	case "ctrl+c", "q", "esc":
+		m.current = "menu"
+	case "enter":
+		if m.chatInput.Value() != "" {
+			chatMsg := fmt.Sprintf("[%s] %s", m.username, m.chatInput.Value())
+			m.messages = append(m.messages, chatMsg)
+
+			broadcastMsg := []byte(chatMsg + "\n")
+			session.GetManager().Broadcast(m.username, broadcastMsg)
+
+			m.chatInput.SetValue("")
 		}
-	case 1:
-		return m, func() bubbletea.Msg {
-			return ChangeScreenMsg{Screen: "tictactoe", Username: m.username}
+	default:
+		var cmd bubbletea.Cmd
+		m.chatInput, cmd = m.chatInput.Update(msg)
+		return m, cmd
+	}
+	return m, nil
+}
+
+func (m *MainMenuModel) handleTicTacToe(msg bubbletea.KeyMsg) (bubbletea.Model, bubbletea.Cmd) {
+	switch msg.String() {
+	case "ctrl+c", "q", "esc":
+		m.current = "menu"
+	case "enter":
+		if m.tttModeSelect {
+			switch m.tttSelected {
+			case 0:
+				m.tttMode = "pvp"
+				m.tttGame = game.NewGame("pvp")
+				m.tttModeSelect = false
+				m.tttSelected = 4
+			case 1:
+				m.tttMode = "bot"
+				m.tttGame = game.NewGame("bot")
+				m.tttModeSelect = false
+				m.tttSelected = 4
+			case 2:
+				m.current = "menu"
+			}
+			return m, nil
 		}
-	case 2:
-		session.GetManager().UnregisterSession(m.username)
-		return m, bubbletea.Quit
+
+		row := m.tttSelected / 3
+		col := m.tttSelected % 3
+
+		if m.tttGame.MakeMove(row, col) {
+			if m.tttMode == "bot" && m.tttGame.Winner == "" {
+				botRow, botCol := m.tttGame.BotMove()
+				if botRow >= 0 {
+					m.tttGame.MakeMove(botRow, botCol)
+				}
+			}
+		}
+
+		if m.tttGame.Winner != "" || m.tttGame.IsDraw() {
+			m.tttSelected = 0
+		}
+	case "left", "h":
+		if m.tttModeSelect {
+			if m.tttSelected > 0 {
+				m.tttSelected--
+			}
+		} else if m.tttSelected%3 > 0 {
+			m.tttSelected--
+		}
+	case "right", "l":
+		if m.tttModeSelect {
+			if m.tttSelected < 2 {
+				m.tttSelected++
+			}
+		} else if m.tttSelected%3 < 2 {
+			m.tttSelected++
+		}
+	case "up", "k":
+		if m.tttModeSelect {
+			if m.tttSelected >= 3 {
+				m.tttSelected -= 3
+			}
+		} else if m.tttSelected >= 3 {
+			m.tttSelected -= 3
+		}
+	case "down", "j":
+		if m.tttModeSelect {
+			if m.tttSelected < 5 {
+				m.tttSelected += 3
+			}
+		} else if m.tttSelected <= 5 {
+			m.tttSelected += 3
+		}
 	}
 	return m, nil
 }
@@ -144,16 +260,27 @@ func (m *MainMenuModel) View() bubbletea.View {
 	if m.isAuth {
 		return m.viewAuth()
 	}
-	return m.viewMenu()
+
+	switch m.current {
+	case "menu":
+		return m.viewMenu()
+	case "chat":
+		return m.viewChat()
+	case "tictactoe":
+		return m.viewTicTacToe()
+	}
+	return bubbletea.NewView("")
 }
 
 func (m *MainMenuModel) viewAuth() bubbletea.View {
 	body := "Bem-vindo ao LinkinSSH!\n\n"
 	body += "Digite seu nome de usuario:\n\n"
 	body += "> " + m.authInput + "\n\n"
-	if m.err != "" {
-		body += errorStyle.Render(m.err) + "\n"
+
+	if m.username == "" && m.authInput == "" {
+		body += "(Aguarde...)\n"
 	}
+
 	body += "\nPressione ENTER para continuar"
 	body += "\nCtrl+C ou Q para sair"
 
@@ -189,13 +316,116 @@ func (m *MainMenuModel) viewMenu() bubbletea.View {
 	return bubbletea.NewView(titleStyle.Render("MENU PRINCIPAL") + "\n\n" + boxStyle.Render(body))
 }
 
-type ChangeScreenMsg struct {
-	Screen   string
-	Username string
+func (m *MainMenuModel) viewChat() bubbletea.View {
+	var messagesView string
+	for _, msg := range m.messages {
+		messagesView += msgStyle.Render(msg) + "\n"
+	}
+
+	var chatBoxStyle = lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(lipgloss.Color("230")).
+		Padding(1, 2)
+
+	helpText := "ENTER para enviar | ESC para voltar ao menu | Ctrl+C para sair"
+	content := chatBoxStyle.Width(60).Render(messagesView) + "\n\n" +
+		m.chatInput.View() + "\n\n" +
+		helpStyle.Render(helpText)
+
+	return bubbletea.NewView(titleStyle.Render("CHAT PUBLICO") + "\n\n" + content)
 }
 
-func ChangeScreen(screen, username string) bubbletea.Cmd {
-	return func() bubbletea.Msg {
-		return ChangeScreenMsg{Screen: screen, Username: username}
+var msgStyle = lipgloss.NewStyle().
+	Foreground(lipgloss.Color("86"))
+
+func (m *MainMenuModel) viewTicTacToe() bubbletea.View {
+	if m.tttModeSelect {
+		return m.viewTicTacToeModeSelect()
 	}
+	return m.viewTicTacToeGame()
+}
+
+func (m *MainMenuModel) viewTicTacToeModeSelect() bubbletea.View {
+	options := []string{
+		"[1] Jogar contra outro jogador (PvP)",
+		"[2] Jogar contra o Bot",
+		"[3] Voltar ao menu",
+	}
+
+	var optionsView string
+	for i, option := range options {
+		cursor := " "
+		if i == m.tttSelected {
+			cursor = ">"
+			optionsView += selectedStyle.Render(cursor+" "+option) + "\n"
+		} else {
+			optionsView += optionStyle.Render(cursor+" "+option) + "\n"
+		}
+	}
+
+	var gameBoxStyle = lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(lipgloss.Color("230")).
+		Padding(1, 2)
+
+	body := fmt.Sprintf("Selecione o modo de jogo:\n\n%s\n\nUse as teclas ^ para navegar\nENTER para selecionar", optionsView)
+	return bubbletea.NewView(titleStyle.Render("JOGO DA VELHA") + "\n\n" + gameBoxStyle.Render(body))
+}
+
+func (m *MainMenuModel) viewTicTacToeGame() bubbletea.View {
+	var boardView string
+	for i := 0; i < 3; i++ {
+		var rowView string
+		for j := 0; j < 3; j++ {
+			idx := i*3 + j
+			cell := m.tttGame.Board[i][j]
+			cellStr := "."
+			if cell != "" {
+				cellStr = string(cell)
+			}
+
+			var cellStyle = lipgloss.NewStyle().
+				Foreground(lipgloss.Color("86")).
+				Bold(true).
+				Width(5).
+				AlignHorizontal(lipgloss.Center)
+
+			if idx == m.tttSelected {
+				rowView += selectedStyle.Width(5).Render(cellStr) + " "
+			} else {
+				rowView += cellStyle.Render(cellStr) + " "
+			}
+		}
+		boardView += rowView + "\n"
+	}
+
+	status := ""
+	if m.tttGame.Winner != "" {
+		status = fmt.Sprintf("Vencedor: %s!", m.tttGame.Winner)
+	} else if m.tttGame.IsDraw() {
+		status = "Empate!"
+	} else {
+		status = fmt.Sprintf("Vez do jogador: %s", m.tttGame.Current)
+	}
+
+	helpText := "\nUse as teclas direcionais para mover\nENTER para selecionar | ESC para voltar | Ctrl+C para sair"
+
+	var gameBoxStyle = lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(lipgloss.Color("230")).
+		Padding(1, 2)
+
+	var statusStyle = lipgloss.NewStyle().
+		Foreground(lipgloss.Color("86")).
+		Bold(true)
+
+	result := titleStyle.Render("JOGO DA VELHA") + "\n\n"
+	result += gameBoxStyle.Width(25).Render(boardView) + "\n\n"
+	result += statusStyle.Render(status) + helpText
+
+	if m.tttGame.Winner != "" || m.tttGame.IsDraw() {
+		result += "\n\n" + helpStyle.Render("Pressione ENTER para jogar novamente ou ESC para voltar")
+	}
+
+	return bubbletea.NewView(result)
 }
