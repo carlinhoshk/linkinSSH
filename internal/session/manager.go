@@ -8,6 +8,7 @@ import (
 type Manager struct {
 	mu          sync.RWMutex
 	sessions    map[string]*models.UserManager
+	chatHistory []string
 }
 
 var globalManager *Manager
@@ -15,7 +16,8 @@ var globalManager *Manager
 func GetManager() *Manager {
 	if globalManager == nil {
 		globalManager = &Manager{
-			sessions: make(map[string]*models.UserManager),
+			sessions:    make(map[string]*models.UserManager),
+			chatHistory: make([]string, 0),
 		}
 	}
 	return globalManager
@@ -65,4 +67,21 @@ func (m *Manager) GetConnectedUsers() []string {
 		allUsers = append(allUsers, um.GetAllUsernames()...)
 	}
 	return allUsers
+}
+
+func (m *Manager) AddChatMessage(msg string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.chatHistory = append(m.chatHistory, msg)
+	if len(m.chatHistory) > 100 {
+		m.chatHistory = m.chatHistory[len(m.chatHistory)-100:]
+	}
+}
+
+func (m *Manager) GetChatHistory() []string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	result := make([]string, len(m.chatHistory))
+	copy(result, m.chatHistory)
+	return result
 }

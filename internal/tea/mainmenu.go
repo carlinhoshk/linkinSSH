@@ -142,7 +142,7 @@ func (m *MainMenuModel) handleMenu(msg bubbletea.KeyMsg) (bubbletea.Model, bubbl
 		switch m.selected {
 		case 0:
 			m.current = "chat"
-			m.messages = []string{}
+			m.messages = session.GetManager().GetChatHistory()
 			m.chatInput.SetValue("")
 		case 1:
 			m.current = "tictactoe"
@@ -167,7 +167,8 @@ func (m *MainMenuModel) handleChat(msg bubbletea.KeyMsg) (bubbletea.Model, bubbl
 	case "enter":
 		if m.chatInput.Value() != "" {
 			chatMsg := fmt.Sprintf("[%s] %s", m.username, m.chatInput.Value())
-			m.messages = append(m.messages, chatMsg)
+			session.GetManager().AddChatMessage(chatMsg)
+			m.messages = session.GetManager().GetChatHistory()
 
 			broadcastMsg := []byte(chatMsg + "\n")
 			session.GetManager().Broadcast(m.username, broadcastMsg)
