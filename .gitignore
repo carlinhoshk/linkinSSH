@@ -1,0 +1,20 @@
+# Binarios
+/linkinSSH
+*.exe
+
+# Chaves SSH (geradas automaticamente)
+keys/
+
+# Go
+*.test
+coverage.txt
+
+# Ide
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
