@@ -9,8 +9,11 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"charm.land/bubbles/v2/textinput"
+	"charm.land/log/v2"
 	bubbletea "charm.land/bubbletea/v2"
 )
+
+var debugLog = log.WithPrefix("chat")
 
 var titleStyle = lipgloss.NewStyle().
 	Foreground(lipgloss.Color("86")).
@@ -39,9 +42,10 @@ var errorStyle = lipgloss.NewStyle().
 	Foreground(lipgloss.Color("196"))
 
 type MainMenuModel struct {
-	username  string
+	username   string
 	authInput string
 	isAuth    bool
+	sessionID string // Para broadcast via program
 
 	// Navegação
 	current string
@@ -60,9 +64,14 @@ type MainMenuModel struct {
 }
 
 func NewMainMenuModelWithAuth(username string) *MainMenuModel {
+	return NewMainMenuModelWithAuthAndSession(username, "")
+}
+
+func NewMainMenuModelWithAuthAndSession(username, sessionID string) *MainMenuModel {
 	m := &MainMenuModel{
-		username: username,
-		isAuth:   username == "" || username == "convidado",
+		username:  username,
+		isAuth:    username == "" || username == "convidado",
+		sessionID: sessionID,
 		current:  "menu",
 		selected: 0,
 		options: []string{
@@ -124,6 +133,7 @@ func (m *MainMenuModel) Update(msg bubbletea.Msg) (bubbletea.Model, bubbletea.Cm
 			return m, nil
 		}
 	case NewChatMessageMsg:
+		debugLog.Info("Mensagem recebida via push", "msg", msg.Message)
 		m.messages = session.GetManager().GetChatHistory()
 	}
 	return m, nil
@@ -191,13 +201,23 @@ func (m *MainMenuModel) handleChat(msg bubbletea.KeyMsg) (bubbletea.Model, bubbl
 		m.current = "menu"
 	case "r":
 		m.messages = session.GetManager().GetChatHistory()
+		return m, nil
 	case "enter":
 		if m.chatInput.Value() != "" {
 			chatMsg := fmt.Sprintf("[%s] %s", m.username, m.chatInput.Value())
 			session.GetManager().AddChatMessage(chatMsg)
 			m.messages = session.GetManager().GetChatHistory()
 
-			program.GetManager().BroadcastExcept(m.username, NewChatMessage(chatMsg))
+			debugLog.Info("Mensagem enviada",
+				"username", m.username,
+				"sessionID", m.sessionID,
+				"totalPrograms", program.GetManager().Count(),
+			)
+
+			if m.sessionID != "" && program.GetManager().Count() > 1 {
+				debugLog.Info("Fazendo broadcast", "msg", chatMsg)
+				program.GetManager().BroadcastExcept(m.sessionID, NewChatMessage(chatMsg))
+			}
 
 			m.chatInput.SetValue("")
 		}

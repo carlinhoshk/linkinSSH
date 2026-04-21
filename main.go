@@ -22,6 +22,8 @@ import (
 	"github.com/charmbracelet/ssh"
 )
 
+var debugLog = log.WithPrefix("debug")
+
 const (
 	addr = ":2222"
 )
@@ -95,11 +97,12 @@ func generateSSHKeys() error {
 
 func teaHandler(s ssh.Session) *bubbleteav2.Program {
 	username := getUsername(s)
-	m := tea.NewMainMenuModelWithAuth(username)
+	sessionID := s.RemoteAddr().String()
+	m := tea.NewMainMenuModelWithAuthAndSession(username, sessionID)
 	prog := bubbleteav2.NewProgram(m, bubbletea.MakeOptions(s)...)
 
-	sessionID := s.RemoteAddr().String()
 	program.GetManager().Register(sessionID, prog)
+	debugLog.Info("Programa registrado", "sessionID", sessionID, "username", username, "total", program.GetManager().Count())
 
 	return prog
 }
