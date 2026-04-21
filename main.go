@@ -22,13 +22,17 @@ import (
 	"github.com/charmbracelet/ssh"
 )
 
-var debugLog = log.WithPrefix("debug")
-
-const (
-	addr = ":2222"
-)
-
 func main() {
+	addr := getAddr()
+	logFile := os.Getenv("LINKIN_LOG_FILE")
+
+	if logFile != "" {
+		f, err := os.OpenFile(logFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+		if err == nil {
+			log.DefaultLogger = log.New(f)
+		}
+	}
+
 	if err := generateSSHKeys(); err != nil {
 		log.Error("Falha ao gerar chaves SSH", "error", err)
 		os.Exit(1)
@@ -50,7 +54,7 @@ func main() {
 	}
 
 	log.Info("Servidor SSH iniciado", "addr", addr)
-	log.Info("Conecte-se usando: ssh usuario@localhost -p 2222")
+	log.Info("Conecte-se usando: ssh usuario@" + getPublicIP() + " -p 2222")
 
 	done := make(chan os.Signal, 1)
 	signal.Notify(done, os.Interrupt, syscall.SIGINT, syscall.SIGTERM)
@@ -70,6 +74,20 @@ func main() {
 	if err := s.Shutdown(ctx); err != nil {
 		log.Error("Erro ao encerrar servidor", "error", err)
 	}
+}
+
+func getAddr() string {
+	if addr := os.Getenv("LINKIN_ADDR"); addr != "" {
+		return addr
+	}
+	return "0.0.0.0:2222"
+}
+
+func getPublicIP() string {
+	if ip := os.Getenv("LINKIN_PUBLIC_IP"); ip != "" {
+		return ip
+	}
+	return "168.75.84.13"
 }
 
 func generateSSHKeys() error {
@@ -102,7 +120,6 @@ func teaHandler(s ssh.Session) *bubbleteav2.Program {
 	prog := bubbleteav2.NewProgram(m, bubbletea.MakeOptions(s)...)
 
 	program.GetManager().Register(sessionID, prog)
-	debugLog.Info("Programa registrado", "sessionID", sessionID, "username", username, "total", program.GetManager().Count())
 
 	return prog
 }
